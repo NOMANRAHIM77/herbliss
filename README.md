@@ -2,6 +2,10 @@
 
 Mobile-first Next.js App Router project for a Pakistan hair and body-care store. The storefront supports customer accounts with email verification and checkout requests confirmed through WhatsApp.
 
+![Herbliss App](./herbliss1.png)
+
+![Herbliss App](./herbliss2.png)
+
 ## Run locally
 
 Use Node.js 22.13 or newer (Node 24 LTS recommended for a new deployment) and npm. The tested local runtime is Node 22.13.1. Exact resolved dependencies are recorded in `package-lock.json`.
