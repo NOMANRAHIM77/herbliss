@@ -1,0 +1,12 @@
+theherbliss.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3000 {
+		# Visitors wait a moment instead of seeing an error while the shop restarts.
+		lb_try_duration 20s
+		lb_try_interval 250ms
+	}
+}
+
+www.theherbliss.com {
+	redir https://theherbliss.com{uri} permanent
+}
