@@ -17,6 +17,13 @@ async function checkDatabase() {
 
     await database.admin().ping();
     console.info("MongoDB connection and read-only ping succeeded.");
+    const { setName } = await database.admin().command({ hello: 1 });
+    if (!setName) {
+      console.error(
+        "This MongoDB server is not a replica set, so orders cannot be saved. Atlas clusters are; start a local server with --replSet.",
+      );
+      process.exitCode = 1;
+    }
   } catch (error) {
     console.error(
       error instanceof EnvironmentValidationError

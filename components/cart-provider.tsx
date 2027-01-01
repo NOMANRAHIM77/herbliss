@@ -1,6 +1,19 @@
 "use client";
-import { createContext, useContext, useSyncExternalStore } from "react";
-import { cleanCart, type CartItem } from "@/lib/cart";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { useIsAdmin } from "@/components/storefront-only";
+import {
+  availableUnits,
+  cleanCart,
+  type CartItem,
+  type StockLevels,
+} from "@/lib/cart";
 
 const key = "herbliss-cart-v1";
 const changed = "herbliss-cart-changed";
@@ -46,6 +59,11 @@ function write(items: CartItem[]) {
 type CartContextValue = {
   items: CartItem[];
   ready: boolean;
+  /** Null until loaded, or when stock can't be read; checkout still checks. */
+  stock: StockLevels | null;
+  refreshStock: () => Promise<void>;
+  /** Reduce or remove lines that exceed the current stock. */
+  fitToStock: () => void;
   add: (id: string, quantity?: number) => boolean;
   setQuantity: (id: string, quantity: number) => boolean;
 };
@@ -58,41 +76,75 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     () => true,
     () => false,
   );
+  const isAdmin = useIsAdmin();
+  const [stock, setStock] = useState<StockLevels | null>(null);
+  const refreshStock = useCallback(async () => {
+    try {
+      const response = await fetch("/api/stock", { cache: "no-store" });
+      if (!response.ok) throw new Error("Unavailable");
+      const result: { stock: StockLevels } = await response.json();
+      setStock(result.stock);
+    } catch {
+      // Never block shopping on old numbers; the server decides at checkout.
+      setStock(null);
+    }
+  }, []);
+  useEffect(() => {
+    if (isAdmin) return;
+    let last = 0;
+    const refresh = () => {
+      if (document.hidden || Date.now() - last < 30_000) return;
+      last = Date.now();
+      void refreshStock();
+    };
+    const first = setTimeout(refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearTimeout(first);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [isAdmin, refreshStock]);
+
   function add(id: string, quantity = 1) {
     if (!Number.isSafeInteger(quantity) || quantity < 1) return false;
     const current = read();
     const existing = current.find((item) => item.id === id);
-    const next = cleanCart(
+    const wanted = (existing?.quantity ?? 0) + quantity;
+    if (wanted > availableUnits(id, current, stock)) return false;
+    write(
       existing
         ? current.map((item) =>
-            item.id === id
-              ? { ...item, quantity: item.quantity + quantity }
-              : item,
+            item.id === id ? { ...item, quantity: wanted } : item,
           )
         : [...current, { id, quantity }],
     );
-    const added =
-      (next.find((item) => item.id === id)?.quantity ?? 0) ===
-        (existing?.quantity ?? 0) + quantity &&
-      current.every(
-        (item) =>
-          item.id === id ||
-          next.find((line) => line.id === item.id)?.quantity === item.quantity,
-      );
-    if (added) write(next);
-    return added;
+    return true;
   }
   function setQuantity(id: string, quantity: number) {
-    const proposed = read()
-      .map((item) => (item.id === id ? { ...item, quantity } : item))
-      .filter((item) => item.quantity > 0);
-    const next = cleanCart(proposed);
-    if (JSON.stringify(proposed) !== JSON.stringify(next)) return false;
-    write(next);
+    const current = read();
+    const before = current.find((item) => item.id === id)?.quantity ?? 0;
+    // Reducing a line is always allowed, even if it still exceeds stock.
+    if (quantity > before && quantity > availableUnits(id, current, stock))
+      return false;
+    write(
+      current
+        .map((item) => (item.id === id ? { ...item, quantity } : item))
+        .filter((item) => item.quantity > 0),
+    );
     return true;
   }
   return (
-    <CartContext.Provider value={{ items, ready, add, setQuantity }}>
+    <CartContext.Provider
+      value={{
+        items,
+        ready,
+        stock,
+        refreshStock,
+        fitToStock: () => write(cleanCart(read(), stock)),
+        add,
+        setQuantity,
+      }}
+    >
       {children}
     </CartContext.Provider>
   );

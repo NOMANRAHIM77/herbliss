@@ -5,41 +5,21 @@ import { useState } from "react";
 import { Minus, Plus, ShoppingCart, ArrowRight } from "lucide-react";
 import { useCart } from "@/components/cart-provider";
 import { Button } from "@/components/ui/button";
-import { products, type PreviewProduct } from "@/content/products";
+import type { PreviewProduct } from "@/content/products";
 import { productDetails as copy } from "@/content/product-details";
+import { availableUnits } from "@/lib/cart";
 import { formatPrice } from "@/lib/utils";
 
 export function ProductPurchase({ product }: { product: PreviewProduct }) {
-  const { items, add, ready } = useCart();
+  const { items, add, ready, stock } = useCart();
   const [quantity, setQuantity] = useState(1);
   const [message, setMessage] = useState("");
   const [added, setAdded] = useState(false);
-  const required = product.bundleComponents ?? [
-    { productId: product.id, quantity: 1 },
-  ];
+  const inCart = items.find((item) => item.id === product.id)?.quantity ?? 0;
+  const soldOut = availableUnits(product.id, [], stock) === 0;
   const available = Math.max(
     0,
-    Math.min(
-      ...required.map((part) => {
-        const stock =
-          products.find((item) => item.id === part.productId)?.initialStock ??
-          0;
-        const used = items.reduce((sum, item) => {
-          const catalogItem = products.find((entry) => entry.id === item.id);
-          const components = catalogItem?.bundleComponents ?? [
-            { productId: item.id, quantity: 1 },
-          ];
-          return (
-            sum +
-            (components.find(
-              (component) => component.productId === part.productId,
-            )?.quantity ?? 0) *
-              item.quantity
-          );
-        }, 0);
-        return Math.floor((stock - used) / part.quantity);
-      }),
-    ),
+    availableUnits(product.id, items, stock) - inCart,
   );
   const selectedQuantity = Math.min(quantity, Math.max(available, 1));
 
@@ -98,10 +78,12 @@ export function ProductPurchase({ product }: { product: PreviewProduct }) {
         }}
       >
         <ShoppingCart />
-        {copy.addToCart}
+        {soldOut ? copy.soldOut : copy.addToCart}
       </Button>
       {ready && available === 0 && (
-        <p className="text-muted-foreground mt-3 text-sm">{copy.unavailable}</p>
+        <p className="text-muted-foreground mt-3 text-sm">
+          {soldOut ? copy.soldOutDetail : copy.unavailable}
+        </p>
       )}
       <p role="status" className="text-brand-deep mt-3 text-sm">
         {message}

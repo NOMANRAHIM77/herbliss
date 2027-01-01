@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SoldOutBadge } from "@/components/sold-out-badge";
 import { StoreImage } from "@/components/store-image";
 import { products } from "@/content/products";
 import { productDetails } from "@/content/product-details";
@@ -87,6 +88,7 @@ export default async function SearchPage({
                       className="block h-full w-full object-cover"
                       sizes="(max-width: 1023px) 288px, 241px"
                     />
+                    <SoldOutBadge id={product.id} />
                   </Link>
                   <h2 className="mt-4 min-h-12 text-sm leading-6 font-semibold">
                     <Link href={"/products/" + product.slug}>

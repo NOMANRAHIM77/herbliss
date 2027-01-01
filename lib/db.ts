@@ -50,3 +50,19 @@ export async function connectDB(): Promise<Mongoose> {
   cache.connection = await cache.promise;
   return cache.connection;
 }
+
+/** Run writes that must succeed or fail together. MongoDB needs a replica set. */
+export async function inTransaction<Result>(
+  work: (session: mongoose.mongo.ClientSession) => Promise<Result>,
+): Promise<Result> {
+  const { connection } = await connectDB();
+  const session = await connection.getClient().startSession();
+  try {
+    return await session.withTransaction(() => work(session), {
+      readConcern: { level: "snapshot" },
+      writeConcern: { w: "majority" },
+    });
+  } finally {
+    await session.endSession();
+  }
+}

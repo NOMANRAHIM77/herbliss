@@ -11,6 +11,7 @@ import { IngredientLibrary } from "@/components/ingredient-library";
 import { VideoGallery } from "@/components/video-gallery";
 import { FaqSection } from "@/components/faq-section";
 import { ResponsiveHero } from "@/components/responsive-hero";
+import { SoldOutBadge } from "@/components/sold-out-badge";
 import { StoreImage } from "@/components/store-image";
 
 import { Button } from "@/components/ui/button";
@@ -90,6 +91,7 @@ export default function HomePage() {
                   <div className="absolute top-2 right-2 z-10 max-w-[calc(100%-1rem)]">
                     <BundleBadges product={product} />
                   </div>
+                  <SoldOutBadge id={product.id} />
                 </Link>
                 <div className="flex flex-1 flex-col pt-3 sm:pt-4">
                   <h3 className="min-h-[3.75rem] text-xs leading-5 font-semibold tracking-tight sm:min-h-12 sm:text-sm sm:leading-6">

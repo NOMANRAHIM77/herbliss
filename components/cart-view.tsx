@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { Minus, Plus, Trash2, ShoppingCart } from "lucide-react";
 import { useCart } from "@/components/cart-provider";
-import { cartTotals } from "@/lib/cart";
+import { availableUnits, cartTotals, cleanCart } from "@/lib/cart";
 import { cn, formatPrice } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { StoreImage } from "@/components/store-image";
@@ -13,7 +13,36 @@ import type { CheckoutCustomer } from "@/lib/checkout";
 export function CartView({ customer }: { customer?: CheckoutCustomer }) {
   const checkout = Boolean(customer);
   const [message, setMessage] = useState("");
-  const { items, ready, setQuantity } = useCart();
+  const { items, ready, stock, setQuantity, fitToStock } = useCart();
+  // Lines are filled in cart order, matching what "Update cart" would keep.
+  const fitting = cleanCart(items, stock);
+  const shortLines = new Map(
+    items
+      .map((item) => {
+        const left = fitting.find((line) => line.id === item.id)?.quantity ?? 0;
+        return [item.id, { left, short: left < item.quantity }] as const;
+      })
+      .filter(([, line]) => line.short),
+  );
+  const stockNotice = shortLines.size > 0 && (
+    <div
+      role="alert"
+      className="bg-warning-background text-warning border-warning/30 mt-5 rounded-xl border p-4 text-sm leading-6"
+    >
+      <p>Some items in your cart are no longer available in that quantity.</p>
+      <Button
+        type="button"
+        variant="outline"
+        className="text-foreground mt-3 bg-white"
+        onClick={() => {
+          fitToStock();
+          setMessage("Cart updated to what is available.");
+        }}
+      >
+        Update cart
+      </Button>
+    </div>
+  );
   const { lines, subtotal, delivery, total } = cartTotals(items);
   if (!ready) return <p role="status">Loading your cart…</p>;
   if (!lines.length)
@@ -82,6 +111,8 @@ export function CartView({ customer }: { customer?: CheckoutCustomer }) {
         >
           <Link href="/cart">Edit cart</Link>
         </Button>
+      ) : shortLines.size > 0 ? (
+        stockNotice
       ) : (
         <Button asChild className="mt-6 w-full">
           <Link href="/checkout" prefetch={false}>
@@ -134,6 +165,13 @@ export function CartView({ customer }: { customer?: CheckoutCustomer }) {
                 <p className="mt-2 text-sm">
                   {formatPrice(product.pricePaisa)} each
                 </p>
+                {!checkout && shortLines.has(product.id) && (
+                  <p className="text-warning mt-2 text-sm font-semibold">
+                    {availableUnits(product.id, [], stock) === 0
+                      ? "Sold out"
+                      : `Only ${shortLines.get(product.id)!.left} available`}
+                  </p>
+                )}
                 {checkout ? (
                   <p className="text-success mt-2 inline-flex rounded-full bg-[#cee5d2] px-2.5 py-1 text-xs font-semibold">
                     Quantity: {quantity}
@@ -188,14 +226,18 @@ export function CartView({ customer }: { customer?: CheckoutCustomer }) {
           summary
         ) : (
           <p className="text-muted-foreground text-xs leading-5">
-            Quantities are limited to the current catalog allocation. The duo
-            shares oil and shampoo quantities. Availability will be confirmed
-            before ordering.
+            Quantities are limited to current stock. The duo shares oil and
+            shampoo stock. Items are reserved when you submit your order.
           </p>
         )}
       </div>
       {customer ? (
-        <CheckoutForm customer={customer} items={items} total={total} />
+        <CheckoutForm
+          customer={customer}
+          items={items}
+          total={total}
+          stockNotice={stockNotice}
+        />
       ) : (
         summary
       )}

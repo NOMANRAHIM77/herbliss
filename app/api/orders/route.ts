@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
 import mongoose from "mongoose";
+import { after } from "next/server";
 import { z } from "zod";
+import { products } from "@/content/products";
 import { currentCustomer, limitAuth } from "@/lib/auth";
 import { isAllowedAuthOrigin } from "@/lib/auth-origin";
-import { cartTotals } from "@/lib/cart";
+import { cartTotals, maxLineQuantity, stockNeeded } from "@/lib/cart";
 import {
   maxReceiptBytes,
   type CheckoutResult,
@@ -11,7 +13,10 @@ import {
 } from "@/lib/checkout";
 import { site } from "@/content/site";
 import { checkoutWhatsAppUrl } from "@/lib/checkout-whatsapp";
+import { inTransaction } from "@/lib/db";
 import { getEnv } from "@/lib/env";
+import { OutOfStockError, readStock, takeStock } from "@/lib/inventory";
+import { sendOrderAlert } from "@/lib/order-alert";
 import { orderRecords, receiptPath, type OrderRecord } from "@/lib/orders";
 
 export const runtime = "nodejs";
@@ -52,7 +57,7 @@ const fields = z.object({
     .array(
       z.object({
         id: z.string().min(1).max(100),
-        quantity: z.number().int().min(1).max(100),
+        quantity: z.number().int().min(1).max(maxLineQuantity),
       }),
     )
     .min(1)
@@ -199,7 +204,12 @@ export async function POST(request: Request) {
         reference: "HL-" + id.slice(0, 12).toUpperCase(),
         requestHash,
         method: data.method,
-        status: receipt ? "awaiting-payment-review" : "awaiting-confirmation",
+        status: "new",
+        version: 0,
+        payment: { state: receipt ? "review" : "pending" },
+        stock: { state: "reserved", parts: stockNeeded(data.items) },
+        history: [],
+        alert: { state: "pending", at: new Date() },
         customer: {
           name: data.name,
           phone: data.phone,
@@ -227,9 +237,26 @@ export async function POST(request: Request) {
           : {}),
       };
       try {
-        await orders.insertOne(order);
+        await readStock();
+        // The order and its units are saved together, or not at all.
+        await inTransaction(async (session) => {
+          await orders.insertOne(order, { session });
+          await takeStock(order.stock!.parts, session);
+        });
         saved = order;
+        after(() => sendOrderAlert(id));
       } catch (error) {
+        if (error instanceof OutOfStockError) {
+          const name = products.find(
+            (item) => item.id === error.productId,
+          )?.shortName;
+          throw new OrderError(
+            error.available
+              ? `Only ${error.available} left of ${name}. Update your cart and try again.`
+              : `${name} is sold out. Update your cart and try again.`,
+            409,
+          );
+        }
         if (
           !(error instanceof mongoose.mongo.MongoServerError) ||
           error.code !== 11000

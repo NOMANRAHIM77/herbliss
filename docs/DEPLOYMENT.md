@@ -41,7 +41,7 @@ Import the same GitHub repository, use the **Next.js** preset, and leave the roo
 | `SMTP_USER`           | Your Gmail sender address.                                                           |
 | `SMTP_PASS`           | Your Google app password, without spaces.                                            |
 | `EMAIL_FROM`          | The same Gmail sender address.                                                       |
-| `STORE_CONTACT_EMAIL` | Your monitored reply inbox; the same Gmail address is fine.                          |
+| `STORE_CONTACT_EMAIL` | Your monitored inbox for customer replies and new-order alerts.                      |
 
 Set `NEXT_PUBLIC_APP_URL` and `BACKEND_URL` before the Vercel build. If the storefront domain differs from the origin entered on Render, update Render’s `NEXT_PUBLIC_APP_URL` and redeploy. Authentication and checkout mutations accept the configured storefront origin. Use a separate staging backend and database to test those flows from a preview URL.
 
@@ -51,7 +51,7 @@ After the Vercel production deployment is ready, set `ENABLE_EMAIL=true` on Rend
 
 `Signup → Render generates code → authenticated HTTPS request to Vercel → Gmail sends code → Render verifies code`
 
-The internal endpoint is `/internal/email-verification`, outside the `/api/*` forwarding rule. It accepts only an authenticated request with one recipient and a six-digit code. The sender, subject and body are fixed. Unauthorized requests never contact Gmail. Use the public production domain so Vercel deployment protection does not intercept Render's request. Do not send traffic to a protected preview deployment for this setup.
+The internal endpoint is `/internal/email-verification`, outside the `/api/*` forwarding rule. It accepts only an authenticated request with one recipient and a six-digit code. The sender, subject and body are fixed. Unauthorized requests never contact Gmail. New-order alerts use `/internal/order-alert` with the same protection and always go to `STORE_CONTACT_EMAIL`. Use the public production domain so Vercel deployment protection does not intercept Render's request. Do not send traffic to a protected preview deployment for this setup.
 
 Gmail may block automated sign-ins and has sending limits; a failed email leaves signup incomplete and allows the customer to try again. See the [Gmail setup and troubleshooting guide](SMTP_SETUP.md).
 
@@ -63,12 +63,19 @@ Gmail may block automated sign-ins and has sending limits; a failed email leaves
 - `CHECKOUT_WHATSAPP_TEST_NUMBER`: optional recipient for local development only. Production always uses the store's configured WhatsApp recipient.
 - `CRON_SECRET` and the merchant gateway variables are reserved for future features and can remain absent.
 
+## Create the store admin
+
+Deploy both hosts from the same commit. Then, on your own computer, set `MONGODB_URI` in `.env.local` to the production Atlas URI (Atlas must allow your IP address), run `npm run admin:create`, and check the database name it prints before answering. Log in at `/admin` on the storefront domain. Remove the production URI from `.env.local` afterwards.
+
+Before opening the shop, set the real quantities on the admin's Stock page. No new environment variables are needed.
+
 ## 3. Verify from the storefront
 
 - Open the storefront and check that the product images and videos load.
 - Open `/api/health` on the storefront to verify the Vercel rewrite reaches Render.
 - Create a test customer, verify the email code, open the profile, then log out and log in again.
 - Submit a COD test order, then an Easypaisa test order with a fictional JPG or PNG screenshot. Verify the amounts and screenshot in the receiving WhatsApp inbox after the customer taps Send in WhatsApp.
+- Log in at `/admin`, find the test order, and cancel it to return its units to stock. Check that the alert email arrived.
 
 The storefront currently asks search engines to skip indexing. Email signup requires its provider settings. WhatsApp checkout uses click-to-chat and requires the customer to tap Send; no Meta provider settings are needed.
 

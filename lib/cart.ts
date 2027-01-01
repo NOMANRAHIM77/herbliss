@@ -1,42 +1,87 @@
 import { products } from "@/content/products";
 import { site } from "@/content/site";
 export type CartItem = { id: string; quantity: number };
+/** Units available to sell, keyed by single-product ID. */
+export type StockLevels = Record<string, number>;
 
-export function cleanCart(value: unknown): CartItem[] {
+/** The checkout API accepts at most this many units per line. */
+export const maxLineQuantity = 100;
+
+/** The single products, and units of each, that one item takes from stock. */
+export function stockParts(id: string) {
+  const product = products.find((item) => item.id === id);
+  if (!product) return [];
+  return product.bundleComponents ?? [{ productId: id, quantity: 1 }];
+}
+
+/** Total units of each single product needed by the whole cart. */
+export function stockNeeded(items: CartItem[]) {
+  const needed = new Map<string, number>();
+  for (const item of items)
+    for (const part of stockParts(item.id))
+      needed.set(
+        part.productId,
+        (needed.get(part.productId) ?? 0) + item.quantity * part.quantity,
+      );
+  return Array.from(needed, ([productId, quantity]) => ({
+    productId,
+    quantity,
+  })).sort((a, b) => a.productId.localeCompare(b.productId));
+}
+
+/**
+ * How many of this item fit beside the other cart lines. Without stock levels
+ * only the line limit applies; the server checks stock when an order is placed.
+ */
+export function availableUnits(
+  id: string,
+  items: CartItem[],
+  stock: StockLevels | null,
+) {
+  const parts = stockParts(id);
+  if (!parts.length) return 0;
+  if (!stock) return maxLineQuantity;
+  const used = new Map(
+    stockNeeded(items.filter((item) => item.id !== id)).map((part) => [
+      part.productId,
+      part.quantity,
+    ]),
+  );
+  return Math.max(
+    0,
+    Math.min(
+      maxLineQuantity,
+      ...parts.map((part) =>
+        Math.floor(
+          ((stock[part.productId] ?? 0) - (used.get(part.productId) ?? 0)) /
+            part.quantity,
+        ),
+      ),
+    ),
+  );
+}
+
+export function cleanCart(
+  value: unknown,
+  stock: StockLevels | null = null,
+): CartItem[] {
   if (!Array.isArray(value)) return [];
   const items: CartItem[] = [];
-  const used = new Map<string, number>();
   for (const entry of value.slice(0, 100)) {
     if (
       !entry ||
       typeof entry !== "object" ||
       typeof entry.id !== "string" ||
       !Number.isSafeInteger(entry.quantity) ||
-      entry.quantity <= 0
+      entry.quantity <= 0 ||
+      items.some((item) => item.id === entry.id)
     )
       continue;
-    const product = products.find((p) => p.id === entry.id);
-    if (!product || items.some((p) => p.id === product.id)) continue;
-    const components = product.bundleComponents ?? [
-      { productId: product.id, quantity: 1 },
-    ];
-    const available = Math.min(
-      ...components.map((part) => {
-        const stock =
-          products.find((p) => p.id === part.productId)?.initialStock ?? 0;
-        return Math.floor(
-          (stock - (used.get(part.productId) ?? 0)) / part.quantity,
-        );
-      }),
+    const quantity = Math.min(
+      entry.quantity,
+      availableUnits(entry.id, items, stock),
     );
-    const quantity = Math.min(entry.quantity, available);
-    if (quantity <= 0) continue;
-    items.push({ id: product.id, quantity });
-    for (const part of components)
-      used.set(
-        part.productId,
-        (used.get(part.productId) ?? 0) + quantity * part.quantity,
-      );
+    if (quantity > 0) items.push({ id: entry.id, quantity });
   }
   return items;
 }

@@ -5,6 +5,7 @@ import { Banknote, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { WhatsAppIcon } from "@/components/whatsapp-icon";
 import { site } from "@/content/site";
+import { useCart } from "@/components/cart-provider";
 import type { CartItem } from "@/lib/cart";
 import {
   maxReceiptBytes,
@@ -40,11 +41,14 @@ export function CheckoutForm({
   customer,
   items,
   total,
+  stockNotice,
 }: {
   customer: CheckoutCustomer;
   items: CartItem[];
   total: number;
+  stockNotice: React.ReactNode;
 }) {
+  const { refreshStock } = useCart();
   const [method, setMethod] = useState<PaymentMethod | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -152,6 +156,8 @@ export function CheckoutForm({
           });
           const result: CheckoutResult | { error: string } | null =
             await response.json().catch(() => null);
+          // A conflict can mean another customer bought the last units.
+          if (response.status === 409) void refreshStock();
           if (!response.ok || !result || "error" in result) {
             throw new Error(
               result && "error" in result
@@ -292,9 +298,10 @@ export function CheckoutForm({
           {error}
         </p>
       )}
+      {stockNotice}
       <Button
         type="submit"
-        disabled={busy}
+        disabled={busy || Boolean(stockNotice)}
         className={
           actionClass + " w-full disabled:bg-[#42634d] disabled:opacity-100"
         }

@@ -52,6 +52,23 @@ The original JazzCash/Easypaisa merchant variables remain blank in `.env.example
 
 Checkout saves requests in the MongoDB `checkout_orders` collection. The **Send order to Herbliss** button opens WhatsApp with the saved order details for the customer to send. No Meta API is required. Manual Easypaisa requests stay pending payment review, and the message includes a protected screenshot link. See [WhatsApp checkout setup](docs/WHATSAPP_CHECKOUT.md).
 
+## Store admin
+
+The vendor manages orders, payments and stock at `/admin`. Create the first account, or replace a forgotten password, from a terminal:
+
+```powershell
+npm run admin:create
+```
+
+It uses the database in `.env.local`, prints that database's name, and asks for the email and password. Replacing a password logs out every existing admin session. There is no public admin signup, and customer accounts never have admin access.
+
+- **Orders:** New → Confirmed → Packed → Shipped → Delivered. Orders can be cancelled until they ship and returned afterwards.
+- **Payments:** approve or reject Easypaisa transfers, and record collected COD cash once an order ships.
+- **Stock:** each order takes its units when it is saved; the duo takes one oil and one shampoo. Cancelling puts them back. Starting quantities come from `initialStock` in `content/products.ts` once; after that, change them in the admin.
+- **Alerts:** each new order is emailed to `STORE_CONTACT_EMAIL` when `ENABLE_EMAIL=true`. The order page shows whether it was sent.
+
+Orders and stock are saved in one transaction, so MongoDB must be a replica set. Atlas clusters are; start a local server with `--replSet`. `npm run db:check` reports this.
+
 ## Confirmed store rules
 
 | Product              | Size            | Price     | Initial units        |

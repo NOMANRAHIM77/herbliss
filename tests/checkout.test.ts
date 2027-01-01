@@ -12,15 +12,40 @@ const state = vi.hoisted(() => ({
     WHATSAPP_GRAPH_VERSION: "v27.0",
   },
   customer: vi.fn(),
+  takeStock: vi.fn(),
+  after: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("next/server", () => ({ after: state.after }));
+vi.mock("@/lib/inventory", () => ({
+  OutOfStockError: class extends Error {
+    constructor(
+      readonly productId: string,
+      readonly available: number,
+    ) {
+      super();
+    }
+  },
+  readStock: async () => ({}),
+  takeStock: state.takeStock,
+}));
 vi.mock("@/lib/env", () => ({ getEnv: () => state.env }));
 vi.mock("@/lib/auth", () => ({
   currentCustomer: state.customer,
   limitAuth: async () => true,
 }));
 vi.mock("@/lib/db", () => ({
+  // Undo the insert when later work fails, as a real transaction does.
+  inTransaction: async (work: (session: object) => Promise<void>) => {
+    const before = new Map(state.records);
+    try {
+      await work({});
+    } catch (error) {
+      state.records = before;
+      throw error;
+    }
+  },
   connectDB: async () => ({
     connection: {
       db: {
@@ -85,6 +110,7 @@ vi.mock("@/lib/db", () => ({
 import { POST } from "@/app/api/orders/route";
 import { POST as notifyOrder } from "@/app/api/orders/[id]/notify/route";
 import { GET as downloadReceipt } from "@/app/api/orders/receipt/[id]/route";
+import { OutOfStockError } from "@/lib/inventory";
 import { site } from "@/content/site";
 import type { CheckoutResult } from "@/lib/checkout";
 
@@ -170,7 +196,22 @@ describe("WhatsApp checkout", () => {
     ]) {
       expect(text).toContain(detail);
     }
-    expect(state.records.get(result.id)?.status).toBe("awaiting-confirmation");
+    expect(state.records.get(result.id)).toMatchObject({
+      status: "new",
+      payment: { state: "pending" },
+      alert: { state: "pending" },
+      // The duo takes one oil and one shampoo.
+      stock: {
+        state: "reserved",
+        parts: [
+          { productId: "preview-body-lotion", quantity: 1 },
+          { productId: "preview-hair-oil", quantity: 1 },
+          { productId: "preview-shampoo", quantity: 1 },
+        ],
+      },
+    });
+    expect(state.takeStock).toHaveBeenCalledTimes(1);
+    expect(state.after).toHaveBeenCalledTimes(1);
     expect(state.records.get(result.id)?.whatsappNotification).toBeUndefined();
     expect(send).not.toHaveBeenCalled();
   });
@@ -225,6 +266,19 @@ describe("WhatsApp checkout", () => {
     expect(state.records.size).toBe(0);
   });
 
+  it("saves nothing and sends no alert when a product sells out", async () => {
+    state.takeStock.mockRejectedValueOnce(
+      new OutOfStockError("preview-hair-oil", 0),
+    );
+    const response = await submit("cod");
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toContain(
+      "Herbal Hair Oil is sold out",
+    );
+    expect(state.records.size).toBe(0);
+    expect(state.after).not.toHaveBeenCalled();
+  });
+
   it("stores a screenshot privately and validates the key and expiry before download", async () => {
     const response = await submit(
       "easypaisa-manual",
@@ -233,7 +287,7 @@ describe("WhatsApp checkout", () => {
     expect(response.status).toBe(200);
     const result: CheckoutResult = await response.json();
     const order = [...state.records.values()][0];
-    expect(order.status).toBe("awaiting-payment-review");
+    expect(order.payment?.state).toBe("review");
     const params = Promise.resolve({ id: order._id });
     const invalid = new Request(
       origin + result.receiptPath!.split("?")[0] + "?key=" + "0".repeat(64),
@@ -265,9 +319,7 @@ describe("WhatsApp checkout", () => {
     });
     expect(receipt.status).toBe(200);
     expect(Buffer.from(await receipt.arrayBuffer())).toEqual(screenshot);
-    expect(state.records.get(result.id)?.status).toBe(
-      "awaiting-payment-review",
-    );
+    expect(state.records.get(result.id)?.payment?.state).toBe("review");
     expect(send).not.toHaveBeenCalled();
   });
 });

@@ -10,6 +10,8 @@ export const productDetails = {
   increase: "Increase quantity",
   addToCart: "Add to cart",
   viewCart: "View cart",
+  soldOut: "Sold out",
+  soldOutDetail: "This product is out of stock right now.",
   added: "Added to your cart.",
   unavailable:
     "Available quantity is already in your cart, including any duo items.",
