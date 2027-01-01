@@ -7,7 +7,7 @@ import { formatPrice } from "@/lib/utils";
 import { StorePage } from "@/components/store-page";
 import { BundleBadges } from "@/components/bundle-badges";
 import { Button } from "@/components/ui/button";
-export const metadata = { title: "Search" };
+export const metadata = { title: "Search", robots: { index: false } };
 export default async function SearchPage({
   searchParams,
 }: {

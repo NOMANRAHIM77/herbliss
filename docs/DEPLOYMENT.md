@@ -77,6 +77,6 @@ Before opening the shop, set the real quantities on the admin's Stock page. No n
 - Submit a COD test order, then an Easypaisa test order with a fictional JPG or PNG screenshot. Verify the amounts and screenshot in the receiving WhatsApp inbox after the customer taps Send in WhatsApp.
 - Log in at `/admin`, find the test order, and cancel it to return its units to stock. Check that the alert email arrived.
 
-The storefront currently asks search engines to skip indexing. Email signup requires its provider settings. WhatsApp checkout uses click-to-chat and requires the customer to tap Send; no Meta provider settings are needed.
+Search engines can list the home and product pages. Email signup requires its provider settings. WhatsApp checkout uses click-to-chat and requires the customer to tap Send; no Meta provider settings are needed.
 
 If signup cannot send a code, confirm both relay secrets match, the Vercel SMTP settings are complete, and the production storefront domain is reachable publicly. A Render `/api/health` success confirms only the running process; it does not verify MongoDB, Gmail or WhatsApp. Final email delivery must be checked through a real signup after configuring both hosts.

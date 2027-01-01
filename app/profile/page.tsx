@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { storefrontCustomer } from "@/lib/storefront-session";
 import { StorePage } from "@/components/store-page";
 import { LogoutButton } from "@/components/logout-button";
-export const metadata = { title: "Your profile" };
+export const metadata = { title: "Your profile", robots: { index: false } };
 export default async function ProfilePage() {
   const customer = await storefrontCustomer();
   if (!customer) redirect("/signup");

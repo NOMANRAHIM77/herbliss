@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { storefrontCustomer } from "@/lib/storefront-session";
 import { AuthForm } from "@/components/auth-form";
 import { StorePage } from "@/components/store-page";
-export const metadata = { title: "Create account" };
+export const metadata = { title: "Create account", robots: { index: false } };
 export default async function SignupPage({
   searchParams,
 }: {

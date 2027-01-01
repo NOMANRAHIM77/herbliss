@@ -2,18 +2,28 @@
 import Link from "next/link";
 import { Minus, Plus, Trash2, ShoppingCart } from "lucide-react";
 import { useCart } from "@/components/cart-provider";
-import { availableUnits, cartTotals, cleanCart } from "@/lib/cart";
+import {
+  availableUnits,
+  cartTotals,
+  cleanCart,
+  type CartItem,
+} from "@/lib/cart";
 import { cn, formatPrice } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { StoreImage } from "@/components/store-image";
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { CheckoutForm } from "@/components/checkout-form";
 import type { CheckoutCustomer } from "@/lib/checkout";
 
 export function CartView({ customer }: { customer?: CheckoutCustomer }) {
   const checkout = Boolean(customer);
   const [message, setMessage] = useState("");
-  const { items, ready, stock, setQuantity, fitToStock } = useCart();
+  const cart = useCart();
+  const { ready, stock, setQuantity, fitToStock } = cart;
+  // The cart is emptied by an order, but the page keeps showing what was ordered.
+  const [ordered, setOrdered] = useState<CartItem[] | null>(null);
+  const items = ordered ?? cart.items;
   // Lines are filled in cart order, matching what "Update cart" would keep.
   const fitting = cleanCart(items, stock);
   const shortLines = new Map(
@@ -103,7 +113,7 @@ export function CartView({ customer }: { customer?: CheckoutCustomer }) {
           Your duo includes free delivery for the whole order.
         </p>
       )}
-      {checkout ? (
+      {ordered ? null : checkout ? (
         <Button
           asChild
           variant="outline"
@@ -237,6 +247,13 @@ export function CartView({ customer }: { customer?: CheckoutCustomer }) {
           items={items}
           total={total}
           stockNotice={stockNotice}
+          onSaved={() => {
+            // Keep the order on screen first: an empty cart would close this page
+            // and the customer would lose the WhatsApp step.
+            flushSync(() => setOrdered(items));
+            cart.clear();
+            void cart.refreshStock();
+          }}
         />
       ) : (
         summary

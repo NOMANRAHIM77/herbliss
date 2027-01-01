@@ -93,7 +93,7 @@ npm run build
 npm audit
 ```
 
-The foundation includes CSS theme tokens, Inter through `next/font`, accessible color pairs, 44px minimum interactive targets, reduced-motion styles and security headers. Public preview pages are marked `noindex` until the catalog and launch configuration are complete. The CSP currently permits inline Next.js scripts/styles; a nonce-based policy and full security review are launch-phase work.
+The foundation includes CSS theme tokens, Inter through `next/font`, accessible color pairs, 44px minimum interactive targets, reduced-motion styles and security headers. Search engines can list the home and product pages; the cart, checkout, account and search pages are marked `noindex`. The CSP currently permits inline Next.js scripts/styles; a nonce-based policy and full security review are launch-phase work.
 
 ## Seeding roadmap
 

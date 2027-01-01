@@ -21,8 +21,6 @@ export const metadata: Metadata = {
   metadataBase: new URL(parseStorefrontEnv(process.env).NEXT_PUBLIC_APP_URL),
   title: { default: site.name, template: `%s | ${site.name}` },
   description: homeContent.description,
-  // This is a development preview; indexable product pages arrive in Phase 2.
-  robots: { index: false, follow: false },
   openGraph: {
     title: site.name,
     description: homeContent.description,

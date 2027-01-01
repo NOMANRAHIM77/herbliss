@@ -37,16 +37,22 @@ const paymentOptions = [
   },
 ] as const;
 
+/** On a phone the long form leaves the customer far below the short confirmation. */
+const showConfirmation = (section: HTMLElement | null) =>
+  section?.scrollIntoView({ block: "center" });
+
 export function CheckoutForm({
   customer,
   items,
   total,
   stockNotice,
+  onSaved,
 }: {
   customer: CheckoutCustomer;
   items: CartItem[];
   total: number;
   stockNotice: React.ReactNode;
+  onSaved: () => void;
 }) {
   const { refreshStock } = useCart();
   const [method, setMethod] = useState<PaymentMethod | null>(null);
@@ -58,7 +64,11 @@ export function CheckoutForm({
 
   if (saved) {
     return (
-      <section aria-labelledby="order-request-title" className={panelClass}>
+      <section
+        ref={showConfirmation}
+        aria-labelledby="order-request-title"
+        className={panelClass}
+      >
         <h2 id="order-request-title" className="text-lg font-semibold">
           Order request saved
         </h2>
@@ -166,6 +176,7 @@ export function CheckoutForm({
             );
           }
           setSaved(result);
+          onSaved();
         } catch (failure) {
           setError(
             failure instanceof Error ? failure.message : "Please try again.",

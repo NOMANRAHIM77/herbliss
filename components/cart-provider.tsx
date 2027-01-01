@@ -66,6 +66,7 @@ type CartContextValue = {
   fitToStock: () => void;
   add: (id: string, quantity?: number) => boolean;
   setQuantity: (id: string, quantity: number) => boolean;
+  clear: () => void;
 };
 const CartContext = createContext<CartContextValue | null>(null);
 const subscribeReady = () => () => {};
@@ -143,6 +144,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         fitToStock: () => write(cleanCart(read(), stock)),
         add,
         setQuantity,
+        clear: () => write(empty),
       }}
     >
       {children}
